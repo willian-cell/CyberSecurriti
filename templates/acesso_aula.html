@@ -1,0 +1,27 @@
+{% if not autorizado %}
+<form id="acesso-aula" style="padding:12px;display:flex;gap:8px;flex-wrap:wrap" aria-label="Entrar na aula">
+  <label for="codigo-aula">Código informado pelo professor</label>
+  <input id="codigo-aula" type="password" autocomplete="off" required minlength="8" maxlength="128">
+  <button type="submit">Entrar na aula</button>
+  <span id="acesso-status" role="status"></span>
+</form>
+<script nonce="{{ csp_nonce }}">
+  document.getElementById('acesso-aula').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const aviso = document.getElementById('acesso-status');
+    const botao = this.querySelector('button');
+    botao.disabled = true;
+    try {
+      const r = await fetch('/api/acesso', {method:'POST',
+        headers:{'Content-Type':'application/json','X-Lab-Token':{{ token | tojson }}},
+        body:JSON.stringify({codigo:document.getElementById('codigo-aula').value})});
+      const data = await r.json();
+      if (r.ok) { location.reload(); return; }
+      aviso.textContent = data.resposta || 'Não foi possível entrar.';
+    } catch (e) { aviso.textContent = 'Servidor indisponível.'; }
+    botao.disabled = false;
+  });
+</script>
+{% else %}
+<p style="padding:0 12px">Acesso à aula liberado por até 4 horas.</p>
+{% endif %}

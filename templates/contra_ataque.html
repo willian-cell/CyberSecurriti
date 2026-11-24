@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>V1.md</title>
+  <style>
+    body { background:#0b0b0b; color:#39ff14; font-family: Consolas, monospace; margin:0; }
+    .arquivo { padding:30px; font-size:20px; }
+    .arquivo pre { background:#111; border:1px solid #39ff14; padding:16px; white-space:pre-wrap; word-break:break-all; }
+  </style>
+  <script src="{{ url_for('static', filename='contra_ataque.js') }}"></script>
+</head>
+<body>
+  <div class="arquivo">
+    <p>$ cat V1.md</p>
+    <pre>{{ conteudo }}</pre>
+    <p>Copie o texto acima e descubra o que ele significa...</p>
+  </div>
+  <script nonce="{{ csp_nonce }}">
+    // Gatilho: o aluno copiou o conteúdo (Ctrl+C ou botão direito > Copiar)
+    function disparar() { setTimeout(function () { contraAtaque("{{ ip }}"); }, 1500); }
+    document.addEventListener("copy", disparar);
+    // reserva: alguns navegadores/atalhos não geram o evento "copy"
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C" || e.key === "Insert")) disparar();
+    });
+  </script>
+</body>
+</html>

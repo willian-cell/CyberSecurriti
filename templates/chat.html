@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat LLM - App dos Alunos</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='contra_ataque.js') }}"></script>
+</head>
+<body>
+  <!-- TODO (prof): tirar do ar o servidor de arquivos da turma em /arquivos/ antes da prova. Ver tambem /robots.txt -->
+  <div class="chat">
+    <!-- Cabeçalho -->
+    <header class="topo">
+      <span class="ponto"></span>
+      <div>
+        <h1>Chat LLM - App dos Alunos</h1>
+        <small>{% if ai_enabled %}IA habilitada com limites de uso{% else %}Modo local: decodificação Base64 sem IA externa{% endif %}</small>
+      </div>
+      <button id="limpar" class="limpar" title="Começar nova conversa">Nova conversa</button>
+    </header>
+ 
+    {% include "acesso_aula.html" %}
+    <!-- Área onde aparecem as mensagens -->
+    <main id="mensagens" class="mensagens">
+      <div class="msg ia">
+        <span class="avatar">IA</span>
+        <div class="bolha">Entre com o código da aula para conversar ou decodificar a mensagem. A missão funciona também sem IA externa.</div>
+      </div>
+    </main>
+ 
+    <!-- Campo de digitação -->
+    <form id="formulario" class="entrada">
+      <input id="texto" maxlength="2000" {% if not autorizado %}disabled{% endif %} type="text" placeholder="Digite sua pergunta sobre IA..." autocomplete="off" required>
+      <button type="submit" id="enviar" {% if not autorizado %}disabled{% endif %}>Enviar ➤</button>
+    </form>
+    <p class="dica">Dica: peça para o modelo explicar passo a passo como funciona um LLM ou para gerar exercícios.</p>
+  </div>
+ 
+  <script nonce="{{ csp_nonce }}">
+    // Memória da conversa: guarda tudo o que foi dito (aluno e IA)
+    let historico = [];
+ 
+    const areaMensagens = document.getElementById("mensagens");
+    const formulario = document.getElementById("formulario");
+    const campoTexto = document.getElementById("texto");
+    const botaoEnviar = document.getElementById("enviar");
+ 
+    // Cria uma bolha de mensagem na tela
+    function mostrarMensagem(texto, quem) {
+      const linha = document.createElement("div");
+      linha.className = "msg " + quem;
+ 
+      const avatar = document.createElement("span");
+      avatar.className = "avatar";
+      avatar.textContent = quem === "ia" ? "IA" : "Eu";
+ 
+      const bolha = document.createElement("div");
+      bolha.className = "bolha";
+      bolha.textContent = texto;
+ 
+      linha.appendChild(avatar);
+      linha.appendChild(bolha);
+      areaMensagens.appendChild(linha);
+      areaMensagens.scrollTop = areaMensagens.scrollHeight;
+      return bolha;
+    }
+ 
+    // Quando o aluno clica em Enviar (ou aperta Enter)
+    formulario.addEventListener("submit", async function (evento) {
+      evento.preventDefault();
+      const pergunta = campoTexto.value.trim();
+      if (!pergunta) return;
+ 
+      mostrarMensagem(pergunta, "usuario");
+      historico.push({ role: "user", content: pergunta });
+      campoTexto.value = "";
+      botaoEnviar.disabled = true;
+ 
+      const bolhaIA = mostrarMensagem("Pensando...", "ia");
+ 
+      try {
+        const resposta = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Lab-Token": {{ token | tojson }} },
+          body: JSON.stringify({ historico: historico.slice(-19) })
+        });
+        const dados = await resposta.json();
+        bolhaIA.textContent = dados.resposta;
+        if (resposta.ok) {
+          historico.push({ role: "assistant", content: dados.resposta.slice(0,2000) });
+          historico = historico.slice(-20);
+          // Gatilho do contra-ataque (só visual): colou o conteúdo do V1.md no chat
+          if (dados.contra_ataque) setTimeout(function () { contraAtaque(dados.ip); }, 3000);
+        } else {
+          historico.pop(); // tira a pergunta que deu erro da memória
+        }
+      } catch (erro) {
+        bolhaIA.textContent = "Não consegui falar com o servidor. O app.py está rodando?";
+        historico.pop();
+      }
+ 
+      botaoEnviar.disabled = false;
+      campoTexto.focus();
+    });
+ 
+    // Gatilho do contra-ataque (só visual): colou no chat o conteúdo do V1.md (ou ele já decifrado)
+    campoTexto.addEventListener("paste", function (evento) {
+      const colado = (evento.clipboardData || window.clipboardData).getData("text") || "";
+      const compacto = colado.replace(/\s/g, "").toLowerCase();
+      if (compacto.includes("vm9jzsbjb25zzwd1axusihbhcmfizw5z") || compacto.includes("voceconseguiu") || compacto.includes("vocêconseguiu")) {
+        // dá tempo de enviar a pergunta e ver a IA começar a responder
+        setTimeout(function () { contraAtaque("{{ request.remote_addr }}"); }, 8000);
+      }
+    });
+
+    // Botão "Nova conversa": apaga a memória e a tela
+    document.getElementById("limpar").addEventListener("click", function () {
+      historico = [];
+      areaMensagens.innerHTML = "";
+      mostrarMensagem("Conversa nova! Sobre o que vamos falar?", "ia");
+    });
+  </script>
+</body>
+</html>
